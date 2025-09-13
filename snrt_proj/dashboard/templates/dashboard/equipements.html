@@ -1,0 +1,820 @@
+<!DOCTYPE html>
+{% load static %}
+<html lang="fr">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Dashboard IRD</title>
+    <!-- Chart.js et Luxon -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/luxon@3.0.1"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chartjs-adapter-luxon@1.2.0"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-datalabels@2"></script>
+
+    <style>
+        /* 🔹 Styles généraux */
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            margin: 0;
+            padding: 20px;
+            background: #f5f7fa;
+            color: #333;
+        }
+      .overview-cards {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 20px;
+}
+
+.per-flux.card.chart-container {
+    min-height: unset !important;   /* enlève la hauteur minimale forcée */
+    height: auto !important;        /* ajuste à la hauteur du contenu */
+    padding-bottom: 5px;            /* optionnel : petit espace en bas */
+}
+.card.chart-container.full-width {
+    min-height: unset !important;
+    height: auto !important;
+}
+
+
+
+
+.overview-cards .status-card {
+    flex: 0 0 calc(33.333% - 13.33px); /* 3 cartes par ligne, en tenant compte du gap */
+    text-align: center;
+    box-sizing: border-box; /* inclure padding et border dans la largeur */
+}
+
+        header {
+            background: linear-gradient(90deg,#1e3c72,#2a5298);
+            color: white;
+            border-radius: 0 0 12px 12px;
+            padding: 10px 20px;
+        }
+        header img {
+            height: 40px;
+            margin-right: 15px;
+        }
+        .dashboard-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 25px;
+            background: #fff;
+            padding: 15px 20px;
+            border-radius: 10px;
+            box-shadow: 0 4px 8px rgba(0,0,0,0.1);
+        }
+        
+        .dashboard-container {
+            display: grid;
+            grid-template-columns: repeat(12, 1fr);
+            gap: 20px;
+        }
+        .card {
+            background: white;
+            border-radius: 12px;
+            box-shadow: 0 4px 8px rgba(0,0,0,0.05);
+            padding: 20px;
+            transition: transform 0.2s ease, box-shadow 0.2s ease;
+        }
+        .card:hover {
+            transform: translateY(-3px);
+            box-shadow: 0 6px 14px rgba(0,0,0,0.12);
+        }
+        .card-header {
+            font-weight: 600;
+            margin-bottom: 15px;
+            color: #2a5298;
+            border-bottom: 2px solid #f39c12;
+            padding-bottom: 10px;
+            font-size: 1.1rem;
+        }
+        .status-card {
+            grid-column: span 3;
+            text-align: center;
+            border-left: 6px solid #2a5298;
+        }
+        .status-value {
+            font-size: 2.5rem;
+            font-weight: bold;
+            margin: 10px 0;
+        }
+        .status-good {
+            color: #27ae60;
+        }
+        .status-warning {
+            color: #f39c12;
+        }
+        .status-bad {
+            color: #e74c3c;
+        }
+        .chart-container {
+            grid-column: span 6;
+            height: 300px;
+        }
+        .full-width {
+            grid-column: span 12;
+        }
+        select {
+            padding: 5px 10px;
+            border-radius: 5px;
+            border: 1px solid #2a5298;
+            font-size: 1rem;
+        }
+        .no-data {
+            padding: 20px;
+            text-align: center;
+            color: #666;
+            font-weight: 600;
+            background: #f0f0f0;
+            border-radius: 8px;
+            margin-bottom: 20px;
+        }
+        .table-container {
+            grid-column: span 12;
+            overflow-x: auto;
+        }
+        table {
+            width: 100%;
+            border-collapse: collapse;
+        }
+        table th, table td {
+            border: 1px solid #ccc;
+            padding: 8px;
+            text-align: center;
+        }
+        table th {
+            background: #2a5298;
+            color: white;
+        }
+        .alarms-row {
+    display: flex;
+    gap: 20px; /* espace entre tableau et graphique */
+    align-items: flex-start; /* aligne le haut des cartes */
+}
+
+.alarms-row {
+    display: flex;
+    gap: 20px;
+    align-items: stretch; /* rend les cartes de même hauteur */
+}
+
+.table-card {
+    flex: 1;
+}
+
+.chart-card {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+}
+
+.chart-card canvas {
+    width: 100% !important;       /* remplit la largeur du conteneur */
+    height: 300 px !important;     /* hauteur fixe plus petite pour le cercle */
+    max-height: 300px;            /* sécurité pour ne pas dépasser */
+}
+
+
+.chart-card canvas {
+    width: 100% !important;  /* remplit le conteneur */
+    height: auto !important;  /* ajuste la hauteur automatiquement */
+}
+
+    </style>
+</head>
+<body>
+   <!-- 🔹 Header -->
+<header class="dashboard-header-main" style="display: flex; justify-content: space-between; align-items: center; padding: 15px 30px;">
+    <!-- Logo et titre centrés verticalement -->
+    <div class="header-left" style="display: flex; align-items: center; gap: 15px;">
+        <img src="{% static 'dashboard/Logo_SNRT.svg.png' %}" alt="Logo SNRT" style="height:50px;">
+        <h1 style="margin:0;">Dashboard de Surveillance des Équipements IRD</h1>
+    </div>
+
+    <!-- Select et dernière mise à jour empilés à droite -->
+    <div class="header-right" style="display: flex; flex-direction: column; align-items: flex-end; gap: 5px;">
+        <div>
+            <label for="equipementSelect">Choisir un équipement :</label>
+            <select id="equipementSelect" class="form-select">
+                {% for name in equip_names %}
+                <option value="{{ name }}">{{ name }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div id="last-update">Dernière mise à jour : <span id="update-time"></span></div>
+    </div>
+</header>
+
+
+<!-- 🔹 Message pas de données -->
+<div id="no-data-message" class="no-data" style="display:none;">
+    <pre id="json-no-data"></pre>
+</div>
+
+<!-- 🔹 Dashboard principal -->
+<main class="dashboard-main">
+<section class="dashboard-section general-overview">
+    <h2>Vue générale</h2>
+    <div class="overview-cards">
+        <div class="card status-card">
+            <div class="card-header">RF Global</div>
+            <div id="rf-status" class="status-value status-good"><span id="rf-value">-</span> dBm</div>
+        </div>
+        <div class="card status-card">
+            <div class="card-header">Température</div>
+            <div id="temp-status" class="status-value status-good"><span id="temp-value">-</span>°C</div>
+        </div>
+        <div class="card status-card">
+            <div class="card-header">RF Moyenne</div>
+            <div class="status-value status-good"><span id="rf-avg">-</span> dBm</div>
+        </div>
+        <div class="card status-card">
+            <div class="card-header">Temp Moyenne</div>
+            <div class="status-value status-good"><span id="temp-avg">-</span> °C</div>
+        </div>
+        <div class="card status-card">
+            <div class="card-header">CN Moyen</div>
+            <div class="status-value status-good"><span id="cn-avg">-</span></div>
+        </div>
+        <div class="card status-card">
+            <div class="card-header">BER Moyen</div>
+            <div class="status-value status-good"><span id="ber-avg">-</span></div>
+        </div>
+    </div>
+</section>
+
+   <!-- ==================== SECTION PIE CHARTS ==================== -->
+<section class="dashboard-section pie-charts">
+    <h2>Statut Équipements</h2>
+
+    <!-- Ligne 1 : 2 cartes côte à côte -->
+    <div class="pie-charts-row" style="display: flex; gap: 20px;">
+        <div class="card chart-container" style="flex: 1; display: flex; justify-content: center; align-items: center; flex-direction: column;">
+            <div class="card-header">État Active</div>
+            <canvas id="activePieChart"></canvas>
+        </div>
+        <div class="card chart-container" style="flex: 1; display: flex; justify-content: center; align-items: center; flex-direction: column;">
+            <div class="card-header">État Interface</div>
+            <canvas id="interfacePieChart"></canvas>
+        </div>
+    </div>
+
+    <!-- Ligne 2 : 2 cartes côte à côte -->
+    <div class="pie-charts-row" style="display: flex; gap: 20px; margin-top: 20px;">
+        <div class="card chart-container" style="flex: 1; display: flex; justify-content: center; align-items: center; flex-direction: column;">
+            <div class="card-header">État Locked</div>
+            <canvas id="lockedStatusPieChart"></canvas>
+        </div>
+        <div class="card chart-container" style="flex: 1; display: flex; justify-content: center; align-items: center; flex-direction: column;">
+            <div class="card-header">État Dead</div>
+            <canvas id="deadStatusPieChart"></canvas>
+        </div>
+    </div>
+</section>
+
+
+    <!-- ==================== SECTION GRAPHES TS/IP ==================== -->
+    <section class="dashboard-section tsip-overview">
+        <h2>Indicateurs TS/IP</h2>
+        <div class="tsip-charts">
+             <div class="card chart-container full-width per-flux">
+    <div class="card-header">PER Flux</div>
+    <div class="flex-row" style="display: flex; gap: 20px;">
+        <div class="status-card" style="flex: 1; text-align: center;">
+            <div>Flux Principal</div>
+            <div id="tsIpPER0" class="status-value status-good">-</div>
+        </div>
+        <div class="status-card" style="flex: 1; text-align: center;">
+            <div>Flux Backup</div>
+            <div id="tsIpBackupPER0" class="status-value status-good">-</div>
+        </div>
+        <div class="status-card" style="flex: 1; text-align: center;">
+            <div>PER Combiné</div>
+            <div id="tsIpCombinedPER0" class="status-value status-good">-</div>
+        </div>
+    </div>
+</div>
+
+</div>
+
+</div>
+
+            </div>
+           
+            <div class="card chart-container">
+                <div class="card-header">TS/IP PER & PLR (Temps)</div>
+                <canvas id="tsIpErrorChart"></canvas>
+            </div>
+         <div class="card table-container">
+                <div class="card-header">Tableau Buffer & Paquets</div>
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Buffer 1</th><th>Buffer 2</th><th>Buffer 3</th>
+                            <th>Packets Dropped</th><th>Packets Reordered</th>
+                            <th>FEC L</th><th>FEC D</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td id="tsIpBufferlevel10">-</td>
+                            <td id="tsIpBufferlevel20">-</td>
+                            <td id="tsIpBufferlevel30">-</td>
+                            <td id="tsIpPacketDropped0">-</td>
+                            <td id="tsIpPacketReordered0">-</td>
+                            <td id="tsIpFecL0">-</td>
+                            <td id="tsIpFecD0">-</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </section>
+
+
+
+
+  <section class="dashboard-section alarms-section">
+    <h2>Alarmes</h2>
+    <div class="alarms-row">
+        <!-- Tableau -->
+        <div class="card table-card">
+            <div class="card-header">🔴 Alarmes Actives</div>
+            <div class="table-container">
+                <table id="active-alarms-table">
+                    <thead>
+                        <tr><th>Équipement</th><th>Alarme Active</th></tr>
+                    </thead>
+                    <tbody>
+                        <tr><td colspan="2" style="color:gray;text-align:center;">Chargement...</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <!-- Graphique -->
+        <div class="card chart-card">
+            <div class="card-header">Fréquence des Alarmes</div>
+            <canvas id="alarmHistogramChart"></canvas>
+        </div>
+    </div>
+</section>
+
+    <!-- ==================== SECTION GRAPHIQUES TECHNIQUES ==================== -->
+<section class="dashboard-section technical-charts">
+    <h2>Graphiques techniques</h2>
+    <div class="technical-charts-grid" style="display: flex; flex-wrap: wrap; gap: 20px; box-sizing: border-box;">
+        <!-- Chaque carte prend 50% moins la moitié du gap -->
+        <div class="card chart-container" style="flex: 0 0 calc(50% - 10px); box-sizing: border-box;">
+            <div class="card-header">Température (°C)</div>
+            <canvas id="tempChart" style="width:100%; height:300px;"></canvas>
+        </div>
+        <div class="card chart-container" style="flex: 0 0 calc(50% - 10px); box-sizing: border-box;">
+            <div class="card-header">Puissance RF (dBm)</div>
+            <canvas id="rfPowerChart" style="width:100%; height:300px;"></canvas>
+        </div>
+        <div class="card chart-container" style="flex: 0 0 calc(50% - 10px); box-sizing: border-box;">
+            <div class="card-header">Taux d'erreur bits (BER)</div>
+            <canvas id="berChart" style="width:100%; height:300px;"></canvas>
+        </div>
+        <div class="card chart-container" style="flex: 0 0 calc(50% - 10px); box-sizing: border-box;">
+            <div class="card-header">Rapport Signal/Bruit (CN)</div>
+            <canvas id="cnChart" style="width:100%; height:300px;"></canvas>
+        </div>
+        
+        <!-- Graphiques full-width -->
+       
+        
+    </div>
+</section>
+
+
+
+</main>
+    <script>
+        let initialData = JSON.parse('{{ equipment_data_json|default:"[]"|escapejs }}') || [];
+
+        async function updatePieChartsIRD() {
+            try {
+                const data = await (await fetch('/api/equipements-ird/')).json();
+                if (!data || data.length === 0) return;
+
+                // Active / Inactive
+                const activeCount = data.filter(d => d.Active === true || d.Active === 'true').length;
+                const inactiveCount = data.length - activeCount;
+                createPieChart('activePieChart', [activeCount, inactiveCount], ['Active', 'Inactive']);
+
+                // Interface
+                const interfaceCount = data.filter(d => d.Interface === true || d.Interface === 'true').length;
+                const interfaceInactive = data.length - interfaceCount;
+                createPieChart('interfacePieChart', [interfaceCount, interfaceInactive], ['Interface OK', 'Interface KO']);
+
+                // Locked / Unlocked
+                const lockedCount = data.filter(d => d.locked === true || d.locked === 'true').length;
+                const unlockedCount = data.length - lockedCount;
+                createPieChart('lockedStatusPieChart', [lockedCount, unlockedCount], ['Locked', 'Unlocked']);
+
+                // Dead / Alive
+                const deadCount = data.filter(d => d.Dead === 1 || d.Dead === '1' || d.Dead === true).length;
+                const aliveCount = data.length - deadCount;
+                createPieChart('deadStatusPieChart', [deadCount, aliveCount], ['Dead', 'Alive']);
+            } catch (err) {
+                console.error("Erreur fetch PieCharts IRD:", err);
+            }
+        }
+
+        function average(arr){return arr.length?(arr.reduce((s,v)=>s+(v??0),0)/arr.length).toFixed(2):0;}
+
+        function destroyChartIfExists(id){const existing=Chart.getChart(id);if(existing)existing.destroy();}
+
+        function createTimeChart(id,label,yLabel,dataKey,color,dataset){
+            const ctx=document.getElementById(id).getContext('2d');
+            return new Chart(ctx,{type:'line',data:{datasets:[{label,data:dataset.map(d=>({x:new Date(d.CreationDate),y:d[dataKey]??0})),borderColor:color,fill:false,tension:0.2,pointRadius:3}]},options:{responsive:true,maintainAspectRatio:false,scales:{x:{type:'time',time:{unit:'hour'},title:{display:true,text:'Temps'}},y:{title:{display:true,text:yLabel}}}}});
+        }
+
+        // 🔹 TS/IP charts
+        function createTsIpTimeChart(id, data) {
+            destroyChartIfExists(id);
+            const ctx = document.getElementById(id).getContext('2d');
+            
+            // Vérifier si data est valide et contient des valeurs
+            if (!data || data.length === 0) {
+                console.warn('Aucune donnée TS/IP pour le graphique', id);
+                return null;
+            }
+            
+            return new Chart(ctx, {
+                type: 'line',
+                data: {
+                    datasets: [
+                        {
+                            label: 'PER',
+                            data: data.map(d => ({ x: new Date(d.CreationDate), y: parseFloat(d.tsIpPER0) || 0 })),
+                            borderColor: 'red',
+                            fill: false,
+                            tension: 0.2
+                        },
+                        {
+                            label: 'PLR',
+                            data: data.map(d => ({ x: new Date(d.CreationDate), y: parseFloat(d.tsIpPLR0) || 0 })),
+                            borderColor: 'orange',
+                            fill: false,
+                            tension: 0.2
+                        },
+                        {
+                            label: 'Backup PER',
+                            data: data.map(d => ({ x: new Date(d.CreationDate), y: parseFloat(d.tsIpBackupPER0) || 0 })),
+                            borderColor: 'blue',
+                            fill: false,
+                            tension: 0.2
+                        },
+                        {
+                            label: 'Combined PER',
+                            data: data.map(d => ({ x: new Date(d.CreationDate), y: parseFloat(d.tsIpCombinedPER0) || 0 })),
+                            borderColor: 'green',
+                            fill: false,
+                            tension: 0.2
+                        }
+                    ]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    scales: {
+                        x: {
+                            type: 'time',
+                            time: { unit: 'hour' }
+                        },
+                        y: {
+                            beginAtZero: true,
+                            title: { display: true, text: '%' }
+                        }
+                    }
+                }
+            });
+        }
+
+        function updateTsIpIndicatorsAll(docs) {
+            if (!docs || docs.length === 0) {
+                console.warn('Aucune donnée TS/IP à mettre à jour');
+                ['tsIpPER0','tsIpBackupPER0','tsIpCombinedPER0','tsIpBufferlevel10','tsIpBufferlevel20','tsIpBufferlevel30','tsIpPacketDropped0','tsIpPacketReordered0','tsIpFecL0','tsIpFecD0'].forEach(id=>{
+                    document.getElementById(id).textContent = '0';
+                });
+                return;
+            }
+            
+            const latest = docs.at(-1); // on prend le dernier document
+            
+            // PER
+            document.getElementById('tsIpPER0').textContent = (parseFloat(latest.tsIpPER0) ?? 0).toFixed(2) + '%';
+            document.getElementById('tsIpBackupPER0').textContent = (parseFloat(latest.tsIpBackupPER0) ?? 0).toFixed(2) + '%';
+            document.getElementById('tsIpCombinedPER0').textContent = (parseFloat(latest.tsIpCombinedPER0) ?? 0).toFixed(2) + '%';
+            
+            // Buffers
+            document.getElementById('tsIpBufferlevel10').textContent = (parseFloat(latest.tsIpBufferlevel10) ?? 0).toFixed(2);
+            document.getElementById('tsIpBufferlevel20').textContent = (parseFloat(latest.tsIpBufferlevel20) ?? 0).toFixed(2);
+            document.getElementById('tsIpBufferlevel30').textContent = (parseFloat(latest.tsIpBufferlevel30) ?? 0).toFixed(2);
+            
+            // Packets
+            document.getElementById('tsIpPacketDropped0').textContent = (parseFloat(latest.tsIpPacketDropped0) ?? 0).toFixed(0);
+            document.getElementById('tsIpPacketReordered0').textContent = (parseFloat(latest.tsIpPacketReordered0) ?? 0).toFixed(0);
+            
+            // FEC
+            document.getElementById('tsIpFecL0').textContent = (parseFloat(latest.tsIpFecL0) ?? 0).toFixed(2);
+            document.getElementById('tsIpFecD0').textContent = (parseFloat(latest.tsIpFecD0) ?? 0).toFixed(2);
+        }
+
+        const pieColors = [
+            '#4E79A7', // bleu doux
+            '#59A14F', // vert doux
+            '#F28E2B', // orange clair
+            '#E15759', // rouge doux
+            '#76B7B2', // turquoise pastel
+            '#B07AA1', // violet doux
+            '#FFBE7D'  // beige/orangé clair
+        ];
+
+        function createPieChart(canvasId, dataValues, labels){
+    const canvas = document.getElementById(canvasId);
+    if (!canvas) return;
+
+    const ctx = canvas.getContext('2d');
+    if(window[canvasId+'Instance']) window[canvasId+'Instance'].destroy();
+
+    window[canvasId+'Instance']=new Chart(ctx,{
+        type:'pie',
+        data:{
+            labels,
+            datasets:[{
+                data:dataValues,
+                backgroundColor:pieColors.slice(0,dataValues.length),
+                borderColor:'#fff',
+                borderWidth:2
+            }]
+        },
+        options:{
+            responsive:true,
+            plugins:{
+                legend:{position:'bottom'},
+                tooltip:{
+                    callbacks:{
+                        label:function(context){
+                            const total=context.dataset.data.reduce((s,v)=>s+v,0);
+                            const value=context.raw;
+                            const percentage=total?((value/total)*100).toFixed(1):0;
+                            return `${context.label}: ${value} (${percentage}%)`;
+                        }
+                    }
+                },
+                datalabels:{  // ← ajout
+                    color:'#fff',
+                    formatter:(value, context)=>{
+                        const total=context.dataset.data.reduce((s,v)=>s+v,0);
+                        const percent = total ? ((value/total)*100).toFixed(1)+'%' : '0%';
+                        return percent;
+                    },
+                    font:{ weight:'bold', size:14 }
+                }
+            }
+        },
+        plugins:[ChartDataLabels] // ← activation du plugin
+    });
+}
+
+        function createBarChart(id,labels,datasets){new Chart(document.getElementById(id),{type:'bar',data:{labels,datasets},options:{responsive:true,scales:{x:{title:{display:true,text:'Catégorie'}},y:{title:{display:true,text:'Valeur'},beginAtZero:true}}}});}
+
+       
+
+       const alarmTypes = [
+    { key: 'tsSyncAlarmActive1', label: 'TS Sync Alarme 1', description: 'Problème de synchronisation du transport stream sur le canal 1.' },
+    { key: 'tsSyncAlarmActive2', label: 'TS Sync Alarme 2', description: 'Problème de synchronisation du transport stream sur le canal 2.' },
+    { key: 'tsSyncAlarmActive3', label: 'TS Sync Alarme 3', description: 'Problème de synchronisation du transport stream sur le canal 3.' },
+    
+    { key: 'tunerAlarmActive1', label: 'Tuner Alarme 1', description: 'Erreur de réception du tuner 1.' },
+    { key: 'tunerAlarmActive2', label: 'Tuner Alarme 2', description: 'Erreur de réception du tuner 2.' },
+    { key: 'tunerAlarmActive3', label: 'Tuner Alarme 3', description: 'Erreur de réception du tuner 3.' },
+    
+    { key: 'udpInputDataAlarmActive1', label: 'UDP Input Alarme 1', description: 'Perte de paquets UDP sur le flux 1.' },
+    { key: 'udpInputDataAlarmActive2', label: 'UDP Input Alarme 2', description: 'Perte de paquets UDP sur le flux 2.' },
+    { key: 'udpInputDataAlarmActive3', label: 'UDP Input Alarme 3', description: 'Perte de paquets UDP sur le flux 3.' },
+    { key: 'udpInputDataAlarmActive4', label: 'UDP Input Alarme 4', description: 'Perte de paquets UDP sur le flux 4.' },
+    
+    { key: 'icecastInputDataAlarmActive1', label: 'Icecast Input Alarme 1', description: 'Erreur de connexion Icecast sur le flux 1.' },
+    { key: 'icecastInputDataAlarmActive2', label: 'Icecast Input Alarme 2', description: 'Erreur de connexion Icecast sur le flux 2.' },
+    { key: 'icecastInputDataAlarmActive3', label: 'Icecast Input Alarme 3', description: 'Erreur de connexion Icecast sur le flux 3.' },
+    { key: 'icecastInputDataAlarmActive4', label: 'Icecast Input Alarme 4', description: 'Erreur de connexion Icecast sur le flux 4.' },
+    
+    { key: 'audioAlarmActive1', label: 'Audio Alarme 1', description: 'Niveau audio trop faible sur le canal 1.' },
+    { key: 'audioAlarmActive2', label: 'Audio Alarme 2', description: 'Niveau audio trop faible sur le canal 2.' },
+    { key: 'audioAlarmActive3', label: 'Audio Alarme 3', description: 'Niveau audio trop faible sur le canal 3.' },
+    { key: 'audioAlarmActive4', label: 'Audio Alarme 4', description: 'Niveau audio trop faible sur le canal 4.' },
+    
+    { key: 'audioLevelAlarmActive1', label: 'Audio Level Alarme 1', description: 'Pic audio anormal sur le canal 1.' },
+    { key: 'audioLevelAlarmActive2', label: 'Audio Level Alarme 2', description: 'Pic audio anormal sur le canal 2.' },
+    { key: 'audioLevelAlarmActive3', label: 'Audio Level Alarme 3', description: 'Pic audio anormal sur le canal 3.' },
+    { key: 'audioLevelAlarmActive4', label: 'Audio Level Alarme 4', description: 'Pic audio anormal sur le canal 4.' },
+    
+    { key: 'dteAlarmActive1', label: 'DTE Alarme 1', description: 'Erreur de données DTE sur le canal 1.' },
+    { key: 'dteAlarmActive2', label: 'DTE Alarme 2', description: 'Erreur de données DTE sur le canal 2.' },
+    { key: 'dteAlarmActive3', label: 'DTE Alarme 3', description: 'Erreur de données DTE sur le canal 3.' },
+    { key: 'dteAlarmActive4', label: 'DTE Alarme 4', description: 'Erreur de données DTE sur le canal 4.' },
+    { key: 'dteAlarmActive5', label: 'DTE Alarme 5', description: 'Erreur de données DTE sur le canal 5.' },
+    { key: 'dteAlarmActive6', label: 'DTE Alarme 6', description: 'Erreur de données DTE sur le canal 6.' },
+    { key: 'dteAlarmActive7', label: 'DTE Alarme 7', description: 'Erreur de données DTE sur le canal 7.' },
+    { key: 'dteAlarmActive8', label: 'DTE Alarme 8', description: 'Erreur de données DTE sur le canal 8.' },
+    
+    { key: 'caseTemperatureAlarmActive0', label: 'Case Temperature Alarme', description: 'Température du boîtier supérieure à la limite autorisée.' }
+];
+
+
+
+function createAlarmHistogram(id, data) {
+    let total = 0, active = 0;
+    data.forEach(d => alarmTypes.forEach(a => {
+        if (d[a.key] !== undefined) {
+            total++;
+            if (d[a.key]) active++;
+        }
+    }));
+
+    const chartData = {
+        labels: ['Actives', 'Inactives'],
+        datasets: [{
+            data: [active, total - active],
+            backgroundColor: [
+                '#E15759', // rouge doux pour Actives
+                '#4E79A7'  // bleu doux pour Inactives
+            ],
+            borderColor: '#fff',
+            borderWidth: 2
+        }]
+    };
+
+    new Chart(document.getElementById(id), {
+        type: 'pie',
+        data: chartData,
+        options: {
+            responsive: true,
+            plugins: {
+                legend: { position: 'bottom' },
+                tooltip: {
+                    callbacks: {
+                        label: function(context) {
+                            const totalValue = context.dataset.data.reduce((sum, val) => sum + val, 0);
+                            const value = context.raw;
+                            const percentage = totalValue ? ((value / totalValue) * 100).toFixed(1) : 0;
+                            return `${context.label}: ${value} (${percentage}%)`;
+                        }
+                    }
+                },
+                datalabels: {
+                    color: '#fff',
+                    formatter: (value, context) => {
+                        const totalValue = context.chart.data.datasets[0].data.reduce((a, b) => a + b, 0);
+                        const percentage = totalValue ? ((value / totalValue) * 100).toFixed(1) : 0;
+                        return `${percentage}%`;
+                    },
+                    font: {
+                        weight: 'bold',
+                        size: 14
+                    }
+                }
+            }
+        },
+        plugins: [ChartDataLabels]  // active le plugin
+    });
+}
+
+
+    function afficherAlarmesActives(equipement) {
+    const tbody = document.getElementById('active-alarms-table').querySelector('tbody');
+    tbody.innerHTML = '';
+
+    if (!equipement) {
+        tbody.innerHTML = '<tr><td colspan="2" style="color:gray;text-align:center;">⚪ Pas de données</td></tr>';
+        return;
+    }
+
+    const actives = alarmTypes.filter(a => equipement[a.key]);
+    const totalAlarms = alarmTypes.length; // Pourcentage par rapport au total
+    const pieColors = [
+        '#4E79A7', // bleu doux
+        '#59A14F', // vert doux
+        '#F28E2B', // orange clair
+        '#E15759', // rouge doux
+        '#76B7B2', // turquoise pastel
+        '#B07AA1', // violet doux
+        '#FFBE7D'  // beige/orangé clair
+    ];
+
+    if (actives.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="2" style="color:green;text-align:center;">✅ Aucune alarme active</td></tr>';
+        return;
+    }
+
+    const tr = document.createElement('tr');
+    const tdEquip = document.createElement('td');
+    tdEquip.textContent = equipement.name ?? '-';
+
+    const tdAlarm = document.createElement('td');
+
+    actives.forEach((a, index) => {
+        const span = document.createElement('span');
+        const percentage = ((1 / totalAlarms) * 100).toFixed(1); // simple pourcentage par rapport au total
+        span.textContent = `${a.label} (${percentage}%)`;          // Nom + pourcentage
+        span.title = a.description;                                // Tooltip avec description
+        span.style.display = 'block';
+        span.style.cursor = 'pointer';
+        span.style.color = pieColors[index % pieColors.length];   // Couleur différente pour chaque alarme
+        tdAlarm.appendChild(span);
+    });
+
+    tr.appendChild(tdEquip);
+    tr.appendChild(tdAlarm);
+    tbody.appendChild(tr);
+}
+
+        // 🔹 Update TS/IP indicators **toujours afficher tous les indicateurs**
+
+        // 🔹 Mise à jour dashboard
+        function updateDashboard(filteredData,latest){
+            const noDataEl=document.getElementById('no-data-message');
+            if(!filteredData||filteredData.length===0){
+                noDataEl.style.display='block';
+                document.getElementById('json-no-data').textContent = JSON.stringify({message:"Aucune donnée pour le filtre sélectionné"},null,2);
+                ['rf-value','temp-value','rf-avg','temp-avg','cn-avg','ber-avg','tsIpPER0','tsIpBackupPER0','tsIpCombinedPER0'].forEach(id=>document.getElementById(id).textContent='-');
+                document.getElementById('update-time').textContent=new Date().toLocaleString();
+                return;
+            }else noDataEl.style.display='none';
+            
+            document.getElementById('rf-value').textContent=latest?.rfPowerValue0??'-';
+            document.getElementById('temp-value').textContent=latest?.caseTemperature0??'-';
+            document.getElementById('rf-avg').textContent=average(filteredData.map(d=>d.rfPowerValue0??0));
+            document.getElementById('temp-avg').textContent=average(filteredData.map(d=>d.caseTemperature0??0));
+            document.getElementById('cn-avg').textContent=average(filteredData.map(d=>d.cnValue0??0));
+            document.getElementById('ber-avg').textContent=average(filteredData.map(d=>d.viterbiLdpcBerValue0??0));
+            document.getElementById('update-time').textContent=new Date().toLocaleString();
+            
+            ['tempChart','rfPowerChart','berChart','cnChart','rfCnBarChart','audioRadarChart','lockedPieChart','audioPieChart','deadPieChart','bitrateBarChart','storagePieChart','audioBitrateBarChart','alarmHistogramChart','tsIpErrorChart'].forEach(destroyChartIfExists);
+            
+            createTimeChart('tempChart','Température','°C','caseTemperature0','red',filteredData);
+            createTimeChart('rfPowerChart','RF Power','dBm','rfPowerValue0','blue',filteredData);
+            createTimeChart('berChart','BER','BER','viterbiLdpcBerValue0','green',filteredData);
+            createTimeChart('cnChart','CN','CN','cnValue0','orange',filteredData);
+            
+      
+
+            
+            
+            
+            createAlarmHistogram('alarmHistogramChart', filteredData);
+            afficherAlarmesActives(latest);
+            
+            const normalizedData = filteredData.map(d=>({locked: !!d.locked,dead: d.Dead===1 || d.Dead===true || d.Dead==='1' || d.Dead==='true'}));
+            createPieChart('lockedPieChart',[normalizedData.filter(d=>d.locked).length, normalizedData.filter(d=>!d.locked).length],['Locked','Unlocked']);
+            createPieChart('deadPieChart',[normalizedData.filter(d=>d.dead).length, normalizedData.filter(d=>!d.dead).length],['Dead','Alive']);
+            
+            if(latest){
+                createBarChart('audioBitrateBarChart',['Audio1','Audio2','Audio3','Audio4'],[{label:'Bitrate (kbps)',data:[latest.audioBitrate1??0,latest.audioBitrate2??0,latest.audioBitrate3??0,latest.audioBitrate4??0],backgroundColor:'rgba(75,192,192,0.6)'}]);
+                createPieChart('storagePieChart',[latest.storageUsed??0,(latest.storageTotal??0)-(latest.storageUsed??0)],['Used','Free'],['#e67e22','#2ecc71']);
+            }
+            
+            createTsIpTimeChart('tsIpErrorChart',filteredData);
+            updateTsIpIndicatorsAll(filteredData);// on passe un tableau avec un seul élément
+            
+        }
+
+        // 🔹 Chargement des équipements
+        async function loadEquipements(filterName=""){
+            const url=filterName?`/equipements_merged_api?name=${encodeURIComponent(filterName)}`:'/equipements_merged_api';
+            try{
+                const data=await (await fetch(url)).json();
+                const latest=data&&data.length?data.at(-1):null;
+                updateDashboard(data,latest);
+            }catch(err){console.error("Erreur fetch equipements:",err);updateDashboard([],null);}
+        }
+
+        window.addEventListener('load', () => {
+  // Charger uniquement les Pie Charts depuis equipements_ird
+  updatePieChartsIRD();
+
+  // Charger le reste du dashboard
+  if(initialData && initialData.length){
+    updateDashboard(initialData, initialData.at(-1));
+  } else {
+    loadEquipements(); // collection principale
+  }
+
+  // 🔹 Filtre équipement
+  const equipSelect = document.getElementById('equipementSelect');
+  equipSelect.addEventListener('change', () => {
+      const selected = equipSelect.value;
+      loadEquipements(selected);
+  });
+});
+
+    </script>
+</body>
+</html>
